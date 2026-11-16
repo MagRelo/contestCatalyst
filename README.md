@@ -31,8 +31,8 @@ CANCELLED
 
 ## Contract Structure
 
-- **[ContestFactory](src/ContestFactory.sol)**: Factory for creating new contest instances. Its constructor also deploys the delegate session-key policy and exposes it as `delegatePolicy()`
-- **[NoSelfCallPolicy](src/NoSelfCallPolicy.sol)**: Kernel v3.1 (ERC-7579 type 5) permission policy for delegate session keys. Allows any `execute` CALL (single or batch, any value) except to the wallet itself, the EntryPoint, or a module's `onInstall`/`onUninstall`; no delegatecall; never signs ERC-1271. So a delegate can spend from the wallet but cannot add delegates, change the owner, or upgrade it. Fork tests against the live Kernel: `BASE_SEPOLIA_RPC_URL=… forge test --match-contract NoSelfCallPolicyKernelFork`
+- **[ContestFactory](src/ContestFactory.sol)**: Factory for creating new contest instances. Its constructor also deploys the delegate session-key policy and exposes it as `delegatePolicy()`; `isContest(address)` and `contestNonce(index)` identify its contests
+- **[CutContestPolicy](src/CutContestPolicy.sol)**: Kernel v3.1 (ERC-7579 type 5) permission policy for delegate session keys, deployed by the factory (nonce 1). A delegate may only call contests created by that factory (any function, no ETH) and `approve` the payment token to such a contest; nothing else, no delegatecall, no ERC-1271 signatures. Contests are recognised by recomputing the factory's CREATE address from a per-call nonce proof carried in the policy's signature slot, so validation reads no factory storage (ERC-7562 compliant for unstaked wallets). The factory must therefore never deploy anything but contests. Fork tests against the live Kernel, including an ERC-7562 opcode/storage trace of validation: `BASE_SEPOLIA_RPC_URL=… forge test --match-contract CutContestPolicyKernelFork -vvv`
 - **[ContestController](src/ContestController.sol)**: Main orchestrator contract managing both layers
   - Handles state transitions (`operator`-controlled)
   - Manages primary prize pool and per-entry secondary liquidity; adding secondary positions does not move tokens into or out of the primary pool until settlement and claims

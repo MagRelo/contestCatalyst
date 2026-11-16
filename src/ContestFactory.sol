@@ -2,7 +2,7 @@
 pragma solidity ^0.8.20;
 
 import "./ContestController.sol";
-import {NoSelfCallPolicy} from "./NoSelfCallPolicy.sol";
+import {CutContestPolicy} from "./CutContestPolicy.sol";
 
 /**
  * @title ContestFactory
@@ -11,11 +11,16 @@ import {NoSelfCallPolicy} from "./NoSelfCallPolicy.sol";
  *      are factory-level immutables so permissionless `createContest` callers cannot choose
  *      the trust surface or payment asset.
  *
- *      The factory also deploys the delegate session-key policy (`NoSelfCallPolicy`) once, in its
+ *      The factory also deploys the delegate session-key policy (`CutContestPolicy`) once, in its
  *      constructor, and exposes it as `delegatePolicy`. Apps read the policy address from the
  *      factory they create contests with, so the policy and the factory are always deployed and
  *      versioned together. The policy is a separate contract because Kernel calls it as an
  *      ERC-7579 policy module; the factory never calls it.
+ *
+ *      INVARIANT the policy relies on: the factory's CREATE nonce 1 is the policy, and every later
+ *      CREATE is a ContestController from `createContest` (contests[i] is nonce i + 2). The policy
+ *      recognises contests by recomputing CREATE addresses, so this contract must never deploy
+ *      anything else.
  */
 contract ContestFactory {
     address public immutable paymentToken;
@@ -23,7 +28,7 @@ contract ContestFactory {
     address public immutable referralGraph;
     address public immutable rewardCalculator;
     bytes32 public immutable referralGroupId;
-    /// @notice Kernel v3.1 permission policy for delegate session keys (see NoSelfCallPolicy).
+    /// @notice Kernel v3.1 permission policy for delegate session keys (see CutContestPolicy).
     address public immutable delegatePolicy;
 
     address[] public contests;
@@ -61,7 +66,7 @@ contract ContestFactory {
         referralGraph = _referralGraph;
         rewardCalculator = _rewardCalculator;
         referralGroupId = _referralGroupId;
-        address policy = address(new NoSelfCallPolicy());
+        address policy = address(new CutContestPolicy(_paymentToken));
         delegatePolicy = policy;
         emit DelegatePolicyDeployed(policy);
     }
@@ -104,6 +109,18 @@ contract ContestFactory {
         );
 
         return contestAddress;
+    }
+
+    /// @notice True for contests created by this factory.
+    function isContest(address contest) external view returns (bool) {
+        return contestHost[contest] != address(0);
+    }
+
+    /// @notice The CREATE nonce this factory used for `contests[index]` (the proof the delegate
+    ///         policy takes for that contest).
+    function contestNonce(uint256 index) external view returns (uint256) {
+        require(index < contests.length, "No such contest");
+        return index + 2;
     }
 
     function getContests() external view returns (address[] memory) {
