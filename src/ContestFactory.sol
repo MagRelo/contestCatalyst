@@ -2,6 +2,7 @@
 pragma solidity ^0.8.20;
 
 import "./ContestController.sol";
+import {NoSelfCallPolicy} from "./NoSelfCallPolicy.sol";
 
 /**
  * @title ContestFactory
@@ -9,6 +10,12 @@ import "./ContestController.sol";
  *      `paymentToken`, `operator`, `referralGraph`, `rewardCalculator`, and `referralGroupId`
  *      are factory-level immutables so permissionless `createContest` callers cannot choose
  *      the trust surface or payment asset.
+ *
+ *      The factory also deploys the delegate session-key policy (`NoSelfCallPolicy`) once, in its
+ *      constructor, and exposes it as `delegatePolicy`. Apps read the policy address from the
+ *      factory they create contests with, so the policy and the factory are always deployed and
+ *      versioned together. The policy is a separate contract because Kernel calls it as an
+ *      ERC-7579 policy module; the factory never calls it.
  */
 contract ContestFactory {
     address public immutable paymentToken;
@@ -16,6 +23,8 @@ contract ContestFactory {
     address public immutable referralGraph;
     address public immutable rewardCalculator;
     bytes32 public immutable referralGroupId;
+    /// @notice Kernel v3.1 permission policy for delegate session keys (see NoSelfCallPolicy).
+    address public immutable delegatePolicy;
 
     address[] public contests;
     mapping(address => address) public contestHost;
@@ -34,6 +43,8 @@ contract ContestFactory {
         uint256 primaryDepositSecondarySubsidyBps
     );
 
+    event DelegatePolicyDeployed(address indexed policy);
+
     constructor(
         address _paymentToken,
         address _operator,
@@ -50,6 +61,9 @@ contract ContestFactory {
         referralGraph = _referralGraph;
         rewardCalculator = _rewardCalculator;
         referralGroupId = _referralGroupId;
+        address policy = address(new NoSelfCallPolicy());
+        delegatePolicy = policy;
+        emit DelegatePolicyDeployed(policy);
     }
 
     function createContest(
