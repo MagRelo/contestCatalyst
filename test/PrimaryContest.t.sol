@@ -367,8 +367,9 @@ contract PrimaryContestTest is Test {
 
     function test_validateAddPrimaryPosition_ActiveState() public {
         testStorage.setCurrentState(uint8(ContestState.ACTIVE));
-        
-        vm.expectRevert("Contest not open");
+        testStorage.setExpiryTimestamp(block.timestamp + 1000);
+
+        // Should pass in ACTIVE state with non-existent entry
         testStorage.validateAddPrimaryPosition(ENTRY_1, block.timestamp + 1000, uint8(ContestState.ACTIVE));
     }
 
@@ -672,15 +673,15 @@ contract PrimaryContestTest is Test {
         uint256 expiry = block.timestamp + timestampOffset;
         testStorage.setExpiryTimestamp(expiry);
         
-        if (state == 0 && expiry > block.timestamp) {
-            // Should pass in OPEN state before expiry
+        if ((state == 0 || state == 1) && expiry > block.timestamp) {
+            // Should pass in OPEN or ACTIVE before expiry
             testStorage.validateAddPrimaryPosition(entryId, expiry, state);
-        } else if (state != 0) {
-            // Should revert for non-OPEN states
+        } else if (state != 0 && state != 1) {
+            // Should revert for LOCKED, SETTLED, CANCELLED, and unknown states
             vm.expectRevert("Contest not open");
             testStorage.validateAddPrimaryPosition(entryId, expiry, state);
         } else {
-            // OPEN state but expired
+            // OPEN or ACTIVE but expired
             vm.expectRevert("Contest expired");
             testStorage.validateAddPrimaryPosition(entryId, expiry, state);
         }
@@ -972,10 +973,14 @@ contract PrimaryContestTest is Test {
         testStorage.setExpiryTimestamp(block.timestamp + 1000);
         testStorage.processAddPrimaryPosition(ENTRY_1, owner1, PRIMARY_DEPOSIT);
         
-        // State changes to ACTIVE - cannot add more
+        // State changes to ACTIVE - join stays open
         testStorage.setCurrentState(uint8(ContestState.ACTIVE));
-        vm.expectRevert("Contest not open");
         testStorage.validateAddPrimaryPosition(ENTRY_2, block.timestamp + 1000, uint8(ContestState.ACTIVE));
+
+        // LOCKED closes join
+        testStorage.setCurrentState(uint8(ContestState.LOCKED));
+        vm.expectRevert("Contest not open");
+        testStorage.validateAddPrimaryPosition(ENTRY_2, block.timestamp + 1000, uint8(ContestState.LOCKED));
     }
 
     function test_StateTransition_RemoveThenActive() public {
@@ -1010,9 +1015,9 @@ contract PrimaryContestTest is Test {
         uint256 initialLength = testStorage.getEntriesLength();
         
         // Try to add in wrong state
-        testStorage.setCurrentState(uint8(ContestState.ACTIVE));
+        testStorage.setCurrentState(uint8(ContestState.LOCKED));
         vm.expectRevert("Contest not open");
-        testStorage.validateAddPrimaryPosition(ENTRY_1, block.timestamp + 1000, uint8(ContestState.ACTIVE));
+        testStorage.validateAddPrimaryPosition(ENTRY_1, block.timestamp + 1000, uint8(ContestState.LOCKED));
         
         // State should not be modified
         assertEq(testStorage.getEntriesLength(), initialLength);
@@ -1064,10 +1069,10 @@ contract PrimaryContestTest is Test {
 
     function test_UX_ClearErrorMessages() public {
         // Test that error messages are clear and actionable
-        testStorage.setCurrentState(uint8(ContestState.ACTIVE));
-        
+        testStorage.setCurrentState(uint8(ContestState.LOCKED));
+
         vm.expectRevert("Contest not open");
-        testStorage.validateAddPrimaryPosition(ENTRY_1, block.timestamp + 1000, uint8(ContestState.ACTIVE));
+        testStorage.validateAddPrimaryPosition(ENTRY_1, block.timestamp + 1000, uint8(ContestState.LOCKED));
         
         testStorage.setCurrentState(uint8(ContestState.OPEN));
         testStorage.setEntryOwner(ENTRY_1, owner1);

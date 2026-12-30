@@ -673,13 +673,34 @@ contract ContestControllerTest is ReferralTestHarness {
         assertEq(contest.entryOwner(ENTRY_1), user1);
     }
     
+    function test_addPrimaryPosition_ActiveState() public {
+        _fundUser(user1, PRIMARY_DEPOSIT);
+        _createPrimaryEntry(user1, ENTRY_1);
+
+        vm.prank(operator);
+        contest.activateContest();
+
+        _fundUser(user2, PRIMARY_DEPOSIT);
+        vm.prank(user2);
+        contest.addPrimaryPosition(ENTRY_2, new bytes32[](0));
+
+        assertEq(contest.entryOwner(ENTRY_2), user2);
+        assertEq(uint256(contest.state()), uint256(ContestState.ACTIVE));
+
+        vm.prank(user2);
+        vm.expectRevert("Cannot withdraw - contest in progress or settled");
+        contest.removePrimaryPosition(ENTRY_2);
+    }
+
     function test_addPrimaryPosition_WrongState() public {
         _fundUser(user1, PRIMARY_DEPOSIT);
         _createPrimaryEntry(user1, ENTRY_1);
-        
+
         vm.prank(operator);
         contest.activateContest();
-        
+        vm.prank(operator);
+        contest.lockContest();
+
         _fundUser(user2, PRIMARY_DEPOSIT);
         vm.prank(user2);
         vm.expectRevert("Contest not open");
@@ -2858,7 +2879,9 @@ contract ContestControllerTest is ReferralTestHarness {
         // Try to add in wrong state
         vm.prank(operator);
         contest.activateContest();
-        
+        vm.prank(operator);
+        contest.lockContest();
+
         _fundUser(user1, PRIMARY_DEPOSIT);
         vm.prank(user1);
         vm.expectRevert("Contest not open");
@@ -2961,12 +2984,14 @@ contract ContestControllerTest is ReferralTestHarness {
         
         vm.prank(operator);
         contest.activateContest();
-        
+        vm.prank(operator);
+        contest.lockContest();
+
         _fundUser(user1, PRIMARY_DEPOSIT);
         vm.prank(user1);
         vm.expectRevert("Contest not open");
         contest.addPrimaryPosition(ENTRY_1, new bytes32[](0));
-        
+
         // Test "Entry already exists" in OPEN state (need to cancel first to go back)
         // Actually, once cancelled, we're in CANCELLED state, not OPEN
         // So we need a new contest or test in a different way
@@ -3630,9 +3655,9 @@ contract ContestControllerTest is ReferralTestHarness {
     }
 
     function test_addPrimaryPosition_MaxEntriesReached() public {
-        // Fill almost to cap using a fresh zero-deposit contest to keep funding cheap
+        // Factory rejects a zero deposit; use 1 wei so filling the cap stays cheap.
         address contestAddress = factory.createContest(
-            0,
+            1,
             REFERRAL_NETWORK_BPS,
             block.timestamp + EXPIRY_OFFSET,
             PRIMARY_DEPOSIT_SECONDARY_SUBSIDY_BPS
@@ -3640,6 +3665,7 @@ contract ContestControllerTest is ReferralTestHarness {
         ContestController capped = ContestController(contestAddress);
 
         uint256 cap = capped.MAX_ENTRIES();
+        _fundUserContest(user1, capped, cap + 1);
         for (uint256 i = 1; i <= cap; i++) {
             vm.prank(user1);
             capped.addPrimaryPosition(i, new bytes32[](0));

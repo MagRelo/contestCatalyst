@@ -24,7 +24,7 @@ CANCELLED
 | State         | Primary Layer         | Secondary Layer                       |
 | ------------- | --------------------- | ------------------------------------- |
 | **OPEN**      | Join / withdraw       | Closed                                |
-| **ACTIVE**    | Locked                | Buys open                             |
+| **ACTIVE**    | Join                  | Buys open                             |
 | **LOCKED**    | Locked                | Closed; operator may settle           |
 | **SETTLED**   | Claim primary payouts | Winning-entry holders claim secondary |
 | **CANCELLED** | Refund deposits       | Sell-back / refund positions          |
@@ -68,7 +68,7 @@ Lifecycle summary is above. Extra rules:
 ### Primary Participants
 
 ```solidity
-// Add a position (must deposit exact primaryDepositAmount)
+// Add a position while OPEN or ACTIVE (must deposit exact primaryDepositAmount)
 contest.addPrimaryPosition(entryId, merkleProof);
 
 // Remove position during OPEN phase (full refund)

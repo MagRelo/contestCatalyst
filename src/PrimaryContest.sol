@@ -28,13 +28,14 @@ library PrimaryContest {
         }
     }
 
+    /// @dev Primary join stays open in OPEN (0) and ACTIVE (1). Leave stays OPEN-only.
     function validateAddPrimaryPosition(
         mapping(uint256 => address) storage entryOwner,
         uint256 entryId,
         uint256 expiryTimestamp,
         uint8 currentState
     ) internal view {
-        require(currentState == 0, "Contest not open");
+        require(currentState == 0 || currentState == 1, "Contest not open");
         require(entryOwner[entryId] == address(0), "Entry already exists");
         require(block.timestamp < expiryTimestamp, "Contest expired");
     }
